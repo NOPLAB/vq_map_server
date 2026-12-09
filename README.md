@@ -346,6 +346,43 @@ Inspectors report metadata, storage, load time, and RSS. Optional queries use
 fixed-seed uniform random in-map access; timing includes query generation.
 This measures lookup, not localization accuracy or a full observation cycle.
 
+### Repeatable benchmark
+
+After a Release build, source `install/setup.bash` and run from the repository
+root. The benchmark uses Python 3.10+ and the installed converter and inspector;
+it does not start a ROS node or need any Python packages.
+
+```bash
+python3 benchmark/benchmark.py --dimension 2d --input /maps/map.yaml \
+  --block-sizes 8 16 24 32 --queries 1000000 --warmups 3 --repetitions 30 \
+  > /tmp/vq-2d.json
+
+# Or supply your own PCD/PLY in place of the synthetic room.
+python3 benchmark/generate_room_cloud.py /tmp/room.pcd
+python3 benchmark/benchmark.py --dimension 3d --input /tmp/room.pcd \
+  --voxel-size 0.125 --block-sizes 4 8 13 16 \
+  --queries 1000000 --warmups 3 --repetitions 30 > /tmp/vq-3d.json
+```
+
+Each repetition converts source input and writes a fresh HDF5 file, then loads
+it in a separate inspector process and runs fixed-seed uniform in-map queries.
+Conversion and load timers start at native CLI entry (including argument
+processing); lookup throughput includes coordinate generation. HDF5 reads may
+hit the write's OS page cache; use the
+same `TMPDIR` filesystem when comparing runs. These measurements do not include
+ROS startup, DDS transport, or navigation and localization workloads.
+
+JSON contains per-repetition samples, map metadata and deterministic query
+counts, with median, nearest-rank p95, and population standard deviation per
+metric and block size. Warm-ups are excluded from these summaries. Peak RSS is
+the whole native process (including queries for the inspector), not the memory
+limited by `--max-map-bytes`. `memory_bytes` is the resident `VqMap` after reloading
+and `convert_memory_bytes` measures it after conversion. `hdf5_to_dense_ratio`
+compares the file size to one byte per cell or voxel (smaller is better), not to
+the original source file or a bit-packed dense grid. Keep input data, flags,
+toolchain, and hardware fixed for meaningful comparisons. See `--help` for
+options, including `--bin-dir` to select a particular build.
+
 ## License and attribution
 
 Author: nop (noplab90@gmail.com). Copyright 2026 nop.
